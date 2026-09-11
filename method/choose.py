@@ -30,7 +30,7 @@ class choose(MethodForm):
             return GDT_Error().text('err_payment_order')
         if not PaymentModule.available():
             return GDT_Error().text('err_payment_no_processor')
-        self.msg('msg_payment_price', (order.get_item().gdo_payment_title(), order.column('order_price').render_txt()))
+        self.msg('msg_payment_price', (order.get_title(), order.column('order_price').render_txt()))
         return super().render_page()
 
     async def form_submitted(self, processor_name=None):

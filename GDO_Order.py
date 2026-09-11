@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from gdo.base.Application import Application
 from gdo.base.GDO import GDO
 from gdo.base.ModuleLoader import ModuleLoader
+from gdo.base.Trans import Trans
 from gdo.core.GDT_AutoInc import GDT_AutoInc
 from gdo.core.GDT_String import GDT_String
 from gdo.core.GDT_Serialize import GDT_Serialize
@@ -25,6 +26,9 @@ class GDO_Order(GDO):
             GDT_AutoInc('order_id'),
             GDT_String('order_token').maxlen(64).not_null().unique(),
             GDT_User('order_user').not_null(),
+            GDT_String('order_title_en').maxlen(512),
+            GDT_String('order_title').maxlen(512),
+            GDT_String('order_language').maxlen(16),
             GDT_Money('order_price').not_null(),
             GDT_Serialize('order_item').not_null(),
             GDT_String('order_processor').maxlen(64),
@@ -41,12 +45,23 @@ class GDO_Order(GDO):
         price = Decimal(str(item.gdo_price(user))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if not price.is_finite() or price <= 0:
             raise ValueError('Invalid order price')
+        language = user.get_lang_iso()
+        with Trans('en'):
+            title_en = item.gdo_payment_title()
+        with Trans(language):
+            title = item.gdo_payment_title()
         return cls.blank({
             'order_token': secrets.token_hex(24),
             'order_user': user.get_id(),
             'order_price': str(price),
+            'order_title_en': title_en,
+            'order_title': title,
+            'order_language': language,
             'order_item': json.dumps({'class': type(item).__name__, 'vals': item._vals}),
         }).save()
+
+    def get_title(self):
+        return self.gdo_val('order_title') or self.gdo_val('order_title_en') or self.get_item().gdo_payment_title()
 
     def get_item(self):
         snapshot = self.gdo_value('order_item')
