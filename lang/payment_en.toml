@@ -1,4 +1,11 @@
 module_payment = "Payment"
 
 credits = "Credits"
-
+processor = "Payment method"
+mt_payment_choose = "Confirm your order"
+md_payment_choose = "Review the total and select a payment method."
+msg_payment_price = "%s — Order total: %s"
+msg_payment_complete = "Payment completed. Your purchase has been credited."
+msg_payment_cancelled = "Payment cancelled. No purchase was completed by this cancellation."
+err_payment_order = "This order is unavailable or could not be processed."
+err_payment_no_processor = "No payment method is currently available. Please try again later."

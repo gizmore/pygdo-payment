@@ -1,4 +1,5 @@
 from gdo.core.GDT_Decimal import GDT_Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 
 class GDT_Money(GDT_Decimal):
@@ -14,10 +15,11 @@ class GDT_Money(GDT_Decimal):
         self.label('price').icon('money')
 
     def render_txt(self) -> str:
-        value = self.get_value()
+        value = self.get_val()
         if value is None:
             return ''
-        return f'{self.SYMBOL}{self.display_float(value, self.FRACTION_DIGITS, fill_zeroes=True)}'
+        value = Decimal(value).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        return f'{self.display_float(value, self.FRACTION_DIGITS, fill_zeroes=True)} {self.SYMBOL}'
 
     def render_html(self) -> str:
         return self.render_txt()
