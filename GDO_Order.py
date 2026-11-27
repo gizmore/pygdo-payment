@@ -87,12 +87,24 @@ class GDO_Order(GDO):
         db.begin()
         try:
             row = self.select().where(self.pk_where()).for_update().exec().fetch_assoc()
-            if row['order_status'] == 'paid':
+            if row['order_status'] in ('paid', 'needs_review'):
+                self.set_vals(row, dirty=False)
                 db.commit()
                 return False
             self.set_vals(row, dirty=False)
             user = self.gdo_value('order_user')
-            if not await self.get_item().gdo_purchased(user):
+            outcome = await self.get_item().gdo_capture(user, self, capture_id,
+                                                        processor or self.gdo_val('order_processor'))
+            if outcome == 'needs_review':
+                # The orderable must have recorded the verified capture in this
+                # transaction; never expose it as an ordinary paid order.
+                recorded = self.select().where(self.pk_where()).for_update().exec().fetch_assoc()
+                if not recorded or recorded['order_status'] != 'needs_review':
+                    raise ValueError('Capture review was not recorded')
+                self.set_val('order_status', 'needs_review', False)
+                db.commit()
+                return False
+            if not outcome:
                 raise ValueError('Order fulfilment failed')
             values = {'order_status': 'paid', 'order_capture_id': capture_id}
             if processor is not None:
