@@ -2,6 +2,8 @@ from gdo.core.GDT_String import GDT_String
 from functools import partial
 from gdo.form.GDT_CSRF import GDT_CSRF
 from gdo.base.Application import Application
+from gdo.base.DBLock import DBLock
+from gdo.base.Exceptions import GDOException
 from gdo.form.MethodForm import MethodForm
 from gdo.payment.GDO_Order import GDO_Order
 from gdo.payment.PaymentModule import PaymentModule
@@ -49,16 +51,22 @@ class choose(MethodForm):
 
     async def form_submitted(self, processor_name=None):
         try:
-            order = GDO_Order.for_user(self.param_val('order'), self._env_user)
-            if order.gdo_val('order_status') == 'paid':
-                return self.msg('msg_payment_complete')
-            if order.gdo_val('order_status') == 'needs_review':
-                return self.err('err_payment_needs_review')
-            if not order.get_item().gdo_payment_available(self._env_user, order):
-                return self.err('err_payment_unavailable')
-            for processor in PaymentModule.available():
-                if processor.get_name == processor_name:
-                    return await processor.start_payment(order)
+            token = self.param_val('order')
+            order = GDO_Order.for_user(token, self._env_user)
+            with DBLock(f'payment-choice:{int(order.get_id())}', 2):
+                order = GDO_Order.for_user(token, self._env_user)
+                if order.gdo_val('order_status') == 'paid':
+                    return self.msg('msg_payment_complete')
+                if order.gdo_val('order_status') == 'needs_review':
+                    return self.err('err_payment_needs_review')
+                bound = order.gdo_val('order_processor')
+                if bound and bound != processor_name:
+                    return self.err('err_payment_unavailable')
+                if not order.get_item().gdo_payment_available(self._env_user, order):
+                    return self.err('err_payment_unavailable')
+                for processor in PaymentModule.available():
+                    if processor.get_name == processor_name:
+                        return await processor.start_payment(order)
             return self.err('err_payment_no_processor')
-        except ValueError:
+        except (ValueError, GDOException):
             return self.err('err_payment_order')
