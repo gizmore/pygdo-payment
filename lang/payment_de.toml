@@ -1,4 +1,7 @@
 module_payment = "Zahlungen"
+cfg_payment_mode = "Checkout-Modus"
+err_payment_checkout_paused = "Der Shop öffnet bald. Bezahlen ist derzeit noch nicht möglich."
+order_environment = "Zahlungsumgebung"
 link_payment_orders = "Bestellungen"
 link_payment_admin_orders = "Alle Bestellungen"
 mt_payment_orders = "Meine Bestellungen"

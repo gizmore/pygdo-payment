@@ -13,6 +13,12 @@ class PaymentModule(GDO_Module):
     def is_configured(self) -> bool:
         return False
 
+    def payment_environment(self):
+        return 'live'
+
+    def supports_order(self, order):
+        return self.payment_environment() == order.payment_environment()
+
     def payment_image(self):
         from gdo.ui.GDT_Image import GDT_Image
         return GDT_Image('payment_image').href(self.www_path('img/payment.svg')).alternate_raw('').width('48').height('32')

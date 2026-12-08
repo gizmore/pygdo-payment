@@ -18,6 +18,27 @@ the caller's connection, must not commit independently, and must not perform
 irreversible external effects. Use an outbox for external fulfilment.
 Credit purchases cannot themselves be paid with credits.
 
+## Test checkout on a live shop
+
+Apply the Payment schema update (new `gdo_order.order_environment` column,
+default `live`) before deploying this checkout code. Existing real orders
+remain live. Resolve any previously created provider sandbox sessions first;
+do not relabel old transactions automatically.
+
+Set `payment_mode=sandbox` to enable test checkout for authenticated staff.
+In Shop, set `shop_sandbox_product_id` to a dedicated
+published and catalog-enabled **digital** fixture, with no after-payment
+action. Staff can check out exactly one unit of that fixture. Other users
+can browse the shop preview but cannot start or pay for a shop checkout
+until the shop opens. Previously confirmed payments can still be reconciled.
+The Stripe module
+must separately be configured with sandbox credentials and environment.
+
+The order records its environment at creation. Only a matching provider
+can start or confirm payment. Sandbox confirmations update test order
+state and the sandbox payment journal, without billing, stock, shipping or
+entitlement side effects. Switch `payment_mode` back to `live` when done.
+
 ## Payment journal
 
 `payment.admin_journal` is a read-only admin view of verified EUR movements.

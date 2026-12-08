@@ -81,6 +81,8 @@ class PaymentJournal:
                          .for_update().exec().fetch_assoc())
                 if not order:
                     raise ValueError('Unknown payment journal order')
+                if order['order_environment'] != fields['journal_environment']:
+                    raise ValueError('Payment journal environment does not match the order')
             table = GDO_PaymentJournal.table()
             key = table.quote(fields['journal_key'])
             existing = (table.select().where(f'journal_key={key}')

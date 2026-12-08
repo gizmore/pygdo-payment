@@ -38,3 +38,11 @@ class WithPayment():
     def gdo_payment_available(self, user: GDO_User, order) -> bool:
         """Whether a new provider payment may be initiated for this order."""
         return True
+
+    def gdo_payment_is_paused(self, user: GDO_User, order) -> bool:
+        """Whether to prevent new payment attempts without blocking reconciliation."""
+        return False
+
+    def gdo_release_payment_hold(self, order) -> bool:
+        """Release a terminal unpaid orderable's hold inside the order transaction."""
+        return False

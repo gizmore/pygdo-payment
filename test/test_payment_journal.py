@@ -54,6 +54,7 @@ class PaymentJournalMySQLTest(unittest.TestCase):
                 db.create_table(table)
                 self.addCleanup(original, f'DROP TEMPORARY TABLE IF EXISTS {table.gdo_table_name()}')
         order = GDO_Order.blank({'order_token': 'journal-test-order', 'order_user': '1', 'order_price': '12.30',
+                                 'order_environment': 'sandbox',
                                  'order_item': '{}'}).insert()
         cap = movement(order_id=order.get_id(), occurred_at=datetime.fromisoformat('2026-12-01T10:20:30+01:00'))
         self.assertTrue(PaymentJournal.record(**cap))
@@ -63,7 +64,9 @@ class PaymentJournalMySQLTest(unittest.TestCase):
         # A synthetic statement: 12.30 gross, 0.30 fee, 2.00 refunded, 10.00 paid out.
         for kind, amount in [('fee', '0.30'), ('refund', '2.00'), ('payout', '10.00')]:
             self.assertTrue(PaymentJournal.record(**movement(kind=kind, reference=f'{kind}-1', amount=amount)))
-        self.assertTrue(PaymentJournal.record(**dict(cap, environment='live')))
+        with self.assertRaisesRegex(ValueError, 'environment'):
+            PaymentJournal.record(**dict(cap, environment='live'))
+        self.assertTrue(PaymentJournal.record(**dict(cap, environment='live', order_id=None)))
         rows = table.select().where("journal_environment='sandbox'").exec()
         totals = {row.gdo_val('journal_kind'): Decimal(row.gdo_val('journal_amount')) for row in rows}
         self.assertEqual(4, int(table.select('COUNT(*)').where("journal_environment='sandbox'").exec().fetch_val()))

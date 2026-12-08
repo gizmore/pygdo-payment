@@ -29,6 +29,7 @@ class GDO_Order(GDO):
             GDT_String('order_title_en').maxlen(512),
             GDT_String('order_title').maxlen(512),
             GDT_String('order_language').maxlen(16),
+            GDT_String('order_environment').ascii().maxlen(7).not_null().initial('live'),
             GDT_Money('order_price').not_null(),
             GDT_Serialize('order_item').not_null(),
             GDT_String('order_processor').maxlen(64),
@@ -39,7 +40,13 @@ class GDO_Order(GDO):
         ]
 
     @classmethod
-    def create_for(cls, item, user):
+    def create_for(cls, item, user, *, environment='live'):
+        if environment == 'sandbox':
+            from gdo.payment.module_payment import module_payment
+            if module_payment.instance().checkout_environment(user) != 'sandbox':
+                raise ValueError('Sandbox checkout is not available for this account')
+        elif environment != 'live':
+            raise ValueError('Unknown order environment')
         if not isinstance(item, GDO) or not isinstance(item, WithPayment) or not item.gdo_can_purchase(user):
             raise ValueError('Item cannot be purchased')
         price = Decimal(str(item.gdo_price(user))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
@@ -57,11 +64,15 @@ class GDO_Order(GDO):
             'order_title_en': title_en,
             'order_title': title,
             'order_language': language,
+            'order_environment': environment,
             'order_item': json.dumps({'class': type(item).__name__, 'vals': item._vals}),
         }).save()
 
     def get_title(self):
         return self.gdo_val('order_title') or self.gdo_val('order_title_en') or self.get_item().gdo_payment_title()
+
+    def payment_environment(self):
+        return self.gdo_val('order_environment') or 'live'
 
     def get_item(self):
         snapshot = self.gdo_value('order_item')
@@ -80,18 +91,53 @@ class GDO_Order(GDO):
             raise ValueError('Unknown order')
         return order
 
-    async def complete(self, capture_id, processor=None):
+    def release_payment_hold(self, processor):
+        """Serialize terminal failure with capture and release only pending holds."""
+        from gdo.payment.GDO_PaymentJournal import GDO_PaymentJournal
+
+        db = Application.db()
+        if db.is_in_transaction():
+            raise RuntimeError('Payment hold release needs its own transaction')
+        db.begin()
+        try:
+            row = self.select().where(self.pk_where()).for_update().nocache().exec().fetch_assoc()
+            released = False
+            if row:
+                self.set_vals(row, dirty=False)
+                if (row['order_status'] == 'pending' and row['order_processor'] == processor
+                        and not row['order_capture_id']):
+                    journal = GDO_PaymentJournal.table()
+                    capture = (journal.select().where(
+                        f"journal_order={int(self.get_id())} AND journal_kind='capture'")
+                               .first().for_update().nocache().exec().fetch_assoc())
+                    if not capture and self.get_item().gdo_release_payment_hold(self):
+                        self.save_val('order_status', 'cancelled')
+                        released = True
+            db.commit()
+            return released
+        except BaseException:
+            db.rollback()
+            raise
+
+    async def complete(self, capture_id, processor=None, *, environment='live'):
         db = Application.db()
         if db.is_in_transaction():
             raise RuntimeError('Payment needs its own transaction')
         db.begin()
         try:
             row = self.select().where(self.pk_where()).for_update().exec().fetch_assoc()
+            if environment not in ('live', 'sandbox') or row['order_environment'] != environment:
+                raise ValueError('Capture environment does not match the order')
             if row['order_status'] in ('paid', 'needs_review'):
                 self.set_vals(row, dirty=False)
                 db.commit()
                 return False
             self.set_vals(row, dirty=False)
+            if environment == 'sandbox':
+                self.save_vals({'order_status': 'needs_review' if row['order_status'] == 'cancelled' else 'paid',
+                                'order_capture_id': capture_id})
+                db.commit()
+                return row['order_status'] != 'cancelled'
             user = self.gdo_value('order_user')
             outcome = await self.get_item().gdo_capture(user, self, capture_id,
                                                         processor or self.gdo_val('order_processor'))

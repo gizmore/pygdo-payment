@@ -1,4 +1,7 @@
 module_payment = "Payment"
+cfg_payment_mode = "Checkout mode"
+err_payment_checkout_paused = "The shop opens soon. Payment is not available yet."
+order_environment = "Payment environment"
 link_payment_orders = "Orders"
 link_payment_admin_orders = "All orders"
 mt_payment_orders = "My orders"

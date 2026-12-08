@@ -15,6 +15,13 @@ from gdo.message.GDT_HTML import GDT_HTML
 
 class choose(MethodForm):
 
+    def _providers(self, order):
+        from gdo.payment.module_payment import module_payment
+        if (order.payment_environment() == 'sandbox'
+                and module_payment.instance().checkout_environment(self._env_user) != 'sandbox'):
+            return []
+        return [processor for processor in PaymentModule.available() if processor.supports_order(order)]
+
     def gdo_transactional(self):
         # Do not hold a database transaction during the remote API request.
         return False
@@ -25,7 +32,16 @@ class choose(MethodForm):
     def gdo_create_form(self, form):
         if Application.IS_HTTP:
             form.add_field(GDT_CSRF())
-        for processor in PaymentModule.available():
+        token = self.param_val('order', False)
+        if not token or not getattr(self, '_env_user', None):
+            return
+        try:
+            order = GDO_Order.for_user(token, self._env_user)
+        except ValueError:
+            return
+        if order.gdo_val('order_status') == 'pending' and order.get_item().gdo_payment_is_paused(self._env_user, order):
+            return
+        for processor in self._providers(order):
             form.actions().add_field(processor.make_payment_button().calling(partial(self.form_submitted, processor.get_name)))
 
     def render_page(self):
@@ -35,9 +51,15 @@ class choose(MethodForm):
             return GDT_Error().text('err_payment_order')
         if order.gdo_val('order_status') == 'needs_review':
             return GDT_Error().text('err_payment_needs_review')
-        if order.gdo_val('order_status') == 'pending' and not order.get_item().gdo_payment_available(self._env_user, order):
+        if order.gdo_val('order_status') == 'cancelled':
             return GDT_Error().text('err_payment_unavailable')
-        if not PaymentModule.available():
+        if order.gdo_val('order_status') == 'pending':
+            item = order.get_item()
+            if item.gdo_payment_is_paused(self._env_user, order):
+                return GDT_Error().text('err_payment_checkout_paused')
+            if not item.gdo_payment_available(self._env_user, order):
+                return GDT_Error().text('err_payment_unavailable')
+        if not self._providers(order):
             return GDT_Error().text('err_payment_no_processor')
         self.msg('msg_payment_price', (order.get_title(), order.column('order_price').render_txt()))
         try:
@@ -59,12 +81,17 @@ class choose(MethodForm):
                     return self.msg('msg_payment_complete')
                 if order.gdo_val('order_status') == 'needs_review':
                     return self.err('err_payment_needs_review')
+                if order.gdo_val('order_status') != 'pending':
+                    return self.err('err_payment_unavailable')
                 bound = order.gdo_val('order_processor')
                 if bound and bound != processor_name:
                     return self.err('err_payment_unavailable')
-                if not order.get_item().gdo_payment_available(self._env_user, order):
+                item = order.get_item()
+                if item.gdo_payment_is_paused(self._env_user, order):
+                    return self.err('err_payment_checkout_paused')
+                if not item.gdo_payment_available(self._env_user, order):
                     return self.err('err_payment_unavailable')
-                for processor in PaymentModule.available():
+                for processor in self._providers(order):
                     if processor.get_name == processor_name:
                         return await processor.start_payment(order)
             return self.err('err_payment_no_processor')

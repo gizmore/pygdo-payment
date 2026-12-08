@@ -13,7 +13,7 @@ class orders(MethodQueryTable):
 
     def gdo_table_headers(self):
         return [self.gdo_table().column(name) for name in (
-            'order_id', 'order_title', 'order_created', 'order_price', 'order_processor', 'order_status')]
+            'order_id', 'order_title', 'order_created', 'order_price', 'order_processor', 'order_environment', 'order_status')]
 
     def gdo_table_query(self):
         return self.gdo_table().select().where(
