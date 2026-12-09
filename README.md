@@ -51,6 +51,13 @@ order ID) and source timestamp when available, separately from recording time.
 Sandbox and live records remain distinguishable. PayPal currently supports one
 merchant account slot per environment; don't repurpose it for another merchant.
 
+Admins can download a private internal PDF for an order from the Order column
+in the journal. It shows the recorded live movements and their provider
+references, including fees when present. It is generated from the current
+journal on download, and is neither a customer invoice nor a tax receipt.
+Sandbox events and events without an order are not included. Preserve the
+provider statement as source evidence; missing fees are not assumed to be zero.
+
 The shared journal supports separate verified fee, refund, payout, chargeback
 and reversal entries, but does not yet import them. Amounts are positive
 magnitudes; the movement type supplies the meaning. Payouts are transfers,

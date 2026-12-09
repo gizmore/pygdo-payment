@@ -37,7 +37,7 @@ class module_payment(GDO_Module):
             )
 
     def gdo_dependencies(self):
-        return ['form', 'table']
+        return ['form', 'table', 'pdf']
 
     def gdo_classes(self):
         from gdo.payment.GDO_Order import GDO_Order
